@@ -1,0 +1,602 @@
+<Page
+    x:Class="YouTubeTVWP.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:YouTubeTVWP"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="Black">
+
+    <Page.Resources>
+        <!-- Open: backdrop fades in, sheet slides up from below the screen. -->
+        <Storyboard x:Name="openRemote">
+            <DoubleAnimation Storyboard.TargetName="remoteOverlay"
+                             Storyboard.TargetProperty="Opacity"
+                             From="0" To="1" Duration="0:0:0.18"/>
+            <DoubleAnimation Storyboard.TargetName="remotePanel"
+                             Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                             From="480" To="0" Duration="0:0:0.28">
+                <DoubleAnimation.EasingFunction>
+                    <ExponentialEase EasingMode="EaseOut" Exponent="4"/>
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+        <!-- Close: reverse; no From on the Y slide so it animates from wherever
+             a partial grabber drag left the panel; collapse when finished. -->
+        <Storyboard x:Name="closeRemote" Completed="CloseRemote_Completed">
+            <DoubleAnimation Storyboard.TargetName="remoteOverlay"
+                             Storyboard.TargetProperty="Opacity"
+                             From="1" To="0" Duration="0:0:0.16"/>
+            <DoubleAnimation Storyboard.TargetName="remotePanel"
+                             Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                             To="480" Duration="0:0:0.22">
+                <DoubleAnimation.EasingFunction>
+                    <ExponentialEase EasingMode="EaseIn" Exponent="4"/>
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+        <!-- Snap the panel back to fully open after a partial grabber drag. -->
+        <Storyboard x:Name="snapRemote">
+            <DoubleAnimation Storyboard.TargetName="remoteTransform"
+                             Storyboard.TargetProperty="Y"
+                             To="0" Duration="0:0:0.16">
+                <DoubleAnimation.EasingFunction>
+                    <ExponentialEase EasingMode="EaseOut" Exponent="3"/>
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+    </Page.Resources>
+
+    <Grid Background="Black">
+        <!-- The IE11 Trident webview fills the screen edge to edge. -->
+        <WebView x:Name="browser"
+                 HorizontalAlignment="Stretch"
+                 VerticalAlignment="Stretch"
+                 DefaultBackgroundColor="Black"/>
+
+        <!-- Metro status toast (retry ladder): top, red left edge. -->
+        <Border x:Name="StatusText"
+                Visibility="Collapsed"
+                VerticalAlignment="Top"
+                Background="#E6000000" BorderThickness="3,0,0,0"
+                BorderBrush="#FFE62117" Padding="14,10">
+            <TextBlock x:Name="StatusMessage" Foreground="White" FontSize="14"
+                       FontFamily="Segoe UI" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- Shown only when navigation fails. Metro card. -->
+        <StackPanel x:Name="errorPanel"
+                    Visibility="Collapsed"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MaxWidth="460">
+            <TextBlock x:Name="ErrorText"
+                       Foreground="White" FontSize="18" FontFamily="Segoe UI"
+                       TextAlignment="Center" TextWrapping="Wrap"/>
+            <Border x:Name="retryBorder"
+                    Background="#FFE62117"
+                    Width="180" Height="56"
+                    Margin="0,22,0,0"
+                    HorizontalAlignment="Center"
+                    Tapped="Retry_Tapped">
+                <TextBlock Text="RETRY"
+                           Foreground="White" FontSize="15" FontFamily="Segoe UI"
+                           FontWeight="Bold"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+        </StackPanel>
+
+        <!-- Metro bottom grabber: a 48px touch-friendly strip (the visible -->
+        <!-- bar is the bottom 32px). Tap or swipe up to open the remote.   -->
+        <Grid x:Name="peekHandle"
+              VerticalAlignment="Bottom" Height="48"
+              Background="Transparent"
+              ManipulationMode="TranslateY"
+              Tapped="Peek_Tapped"
+              ManipulationCompleted="Peek_ManipulationCompleted">
+            <Grid Height="32" VerticalAlignment="Bottom" Background="#A6000000">
+                <Rectangle Height="2" VerticalAlignment="Top" Fill="#FFE62117"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Rectangle Width="40" Height="4" Fill="#90FFFFFF" RadiusX="2" RadiusY="2" Margin="0,0,10,0"/>
+                    <TextBlock Text="REMOTE" Foreground="#B0FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                               FontWeight="Bold" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <!-- Remote overlay: dim backdrop + Metro pivot bottom sheet.       -->
+        <!-- Every interactive target is >=48px; the strip at the top of    -->
+        <!-- the panel is a swipe-down-to-dismiss bottom-sheet handle.      -->
+        <Grid x:Name="remoteOverlay" Visibility="Collapsed" Opacity="0">
+            <!-- Dim backdrop: tap to dismiss. -->
+            <Rectangle Fill="#99000000" Tapped="Backdrop_Tapped"/>
+
+            <!-- Metro app-bar panel: solid black, full width, squared.     -->
+            <!-- Height is set in code (portrait vs landscape).             -->
+            <Border x:Name="remotePanel"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Bottom"
+                    Height="480"
+                    Background="#FF000000"
+                    Padding="0">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="remoteTransform"/>
+                </Border.RenderTransform>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Touch grabber strip: swipe down to dismiss (bottom-
+                         sheet affordance). 36px tall, non-interactive pill
+                         inside, so the drag never fights the buttons below. -->
+                    <Grid Grid.Row="0" Height="36" Background="#FF000000"
+                          ManipulationMode="TranslateY"
+                          ManipulationDelta="Grabber_ManipulationDelta"
+                          ManipulationCompleted="Grabber_ManipulationCompleted">
+                        <Rectangle Width="44" Height="4" Fill="#66FFFFFF" RadiusX="2" RadiusY="2"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- 3px YouTube-red accent strip (Metro top border). -->
+                    <Rectangle Grid.Row="1" Height="3" Fill="#FFE62117"/>
+
+                    <!-- Header: title (left) + CLOSE (right). -->
+                    <Grid Grid.Row="2" Height="48" Margin="14,0,10,0">
+                        <TextBlock Text="YOUTUBE TV" Foreground="#90FFFFFF" FontSize="12" FontFamily="Segoe UI"
+                                   FontWeight="Bold" VerticalAlignment="Center"/>
+                        <Border Width="76" Height="48" HorizontalAlignment="Right"
+                                Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                Tag="close" RenderTransformOrigin="0.5,0.5"
+                                PointerPressed="Action_Pressed"
+                                PointerReleased="Action_Released"
+                                PointerCanceled="Action_Released">
+                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                            <TextBlock Text="&#x2715; CLOSE" Foreground="#DDFFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                       FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+
+                    <Pivot Grid.Row="3" x:Name="sheetPivot" Margin="0,0,0,0">
+
+                        <!-- ================= REMOTE ================= -->
+                        <PivotItem Header="remote">
+                            <!-- Viewbox: in portrait the remote renders at natural
+                                 size; in landscape the sheet is compact and the
+                                 Viewbox shrinks the whole remote uniformly so the
+                                 page you're navigating stays visible above it. -->
+                            <Viewbox Stretch="Uniform">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                            Margin="12,8,12,0">
+                                <!-- Squared Metro D-pad: 240px, 3x3 of 80px cells.
+                                     Each cell has a 2px margin -> ~76px visible
+                                     with 4px gaps, well above the 48px touch
+                                     minimum. -->
+                                <Grid Width="240" Height="240" Background="#141414" Margin="0,0,20,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="80"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="80"/>
+                                        <RowDefinition Height="80"/>
+                                        <RowDefinition Height="80"/>
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Up (row 0, col 1) -->
+                                    <Border Grid.Row="0" Grid.Column="1" Margin="2"
+                                            Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                            Tag="up" RenderTransformOrigin="0.5,0.5"
+                                            PointerPressed="Dpad_Pressed"
+                                            PointerReleased="Dpad_Released"
+                                            PointerCanceled="Dpad_Released">
+                                        <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                        <TextBlock Text="&#x25B2;" Foreground="White" FontSize="22"
+                                                   FontFamily="Segoe UI Symbol"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+
+                                    <!-- Left (row 1, col 0) -->
+                                    <Border Grid.Row="1" Grid.Column="0" Margin="2"
+                                            Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                            Tag="left" RenderTransformOrigin="0.5,0.5"
+                                            PointerPressed="Dpad_Pressed"
+                                            PointerReleased="Dpad_Released"
+                                            PointerCanceled="Dpad_Released">
+                                        <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                        <TextBlock Text="&#x25C0;" Foreground="White" FontSize="22"
+                                                   FontFamily="Segoe UI Symbol"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+
+                                    <!-- Center OK / Select (row 1, col 1) — YouTube red -->
+                                    <Border Grid.Row="1" Grid.Column="1" Margin="2"
+                                            Background="#FFE62117" BorderThickness="0"
+                                            Tag="enter" RenderTransformOrigin="0.5,0.5"
+                                            PointerPressed="Dpad_Pressed"
+                                            PointerReleased="Dpad_Released"
+                                            PointerCanceled="Dpad_Released">
+                                        <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                        <Polygon Fill="White" Points="34,26 34,54 60,40"
+                                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+
+                                    <!-- Right (row 1, col 2) -->
+                                    <Border Grid.Row="1" Grid.Column="2" Margin="2"
+                                            Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                            Tag="right" RenderTransformOrigin="0.5,0.5"
+                                            PointerPressed="Dpad_Pressed"
+                                            PointerReleased="Dpad_Released"
+                                            PointerCanceled="Dpad_Released">
+                                        <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                        <TextBlock Text="&#x25B6;" Foreground="White" FontSize="22"
+                                                   FontFamily="Segoe UI Symbol"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+
+                                    <!-- Down (row 2, col 1) -->
+                                    <Border Grid.Row="2" Grid.Column="1" Margin="2"
+                                            Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                            Tag="down" RenderTransformOrigin="0.5,0.5"
+                                            PointerPressed="Dpad_Pressed"
+                                            PointerReleased="Dpad_Released"
+                                            PointerCanceled="Dpad_Released">
+                                        <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                        <TextBlock Text="&#x25BC;" Foreground="White" FontSize="22"
+                                                   FontFamily="Segoe UI Symbol"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </Grid>
+
+                                <!-- Function button column: BACK / PLAY / HOME.
+                                     128px wide x 64px tall each. -->
+                                <Grid Width="128" Height="240">
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Stretch">
+
+                                        <Border Height="64"
+                                                Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                Tag="back" RenderTransformOrigin="0.5,0.5"
+                                                PointerPressed="Action_Pressed"
+                                                PointerReleased="Action_Released"
+                                                PointerCanceled="Action_Released">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <TextBlock Text="&#x21A9;" Foreground="White" FontSize="18"
+                                                           FontFamily="Segoe UI Symbol" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <TextBlock Text="BACK" Foreground="#DDFFFFFF" FontSize="13" FontFamily="Segoe UI"
+                                                           FontWeight="Bold" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Height="64" Margin="0,8,0,0"
+                                                Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                Tag="play" RenderTransformOrigin="0.5,0.5"
+                                                PointerPressed="Action_Pressed"
+                                                PointerReleased="Action_Released"
+                                                PointerCanceled="Action_Released">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Polygon Fill="White" Points="8,11 8,33 30,22" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="PLAY" Foreground="#DDFFFFFF" FontSize="13" FontFamily="Segoe UI"
+                                                           FontWeight="Bold" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Height="64" Margin="0,8,0,0"
+                                                Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                Tag="home" RenderTransformOrigin="0.5,0.5"
+                                                PointerPressed="Action_Pressed"
+                                                PointerReleased="Action_Released"
+                                                PointerCanceled="Action_Released">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <TextBlock Text="&#x2302;" Foreground="White" FontSize="18"
+                                                           FontFamily="Segoe UI Symbol" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <TextBlock Text="HOME" Foreground="#DDFFFFFF" FontSize="13" FontFamily="Segoe UI"
+                                                           FontWeight="Bold" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                            </Viewbox>
+                        </PivotItem>
+
+                        <!-- ================= GO TO ================= -->
+                        <PivotItem Header="go to">
+                            <ScrollViewer VerticalScrollBarVisibility="Hidden">
+                                <StackPanel Margin="12,8,12,0">
+
+                                    <!-- Shortcut tiles: MetroTube-style coloured grid. -->
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="88"/>
+                                            <RowDefinition Height="6"/>
+                                            <RowDefinition Height="88"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Row 1 -->
+                                        <Border Grid.Row="0" Grid.Column="0" Tag="home"
+                                                Background="#FFE62117" RenderTransformOrigin="0.5,0.5"
+                                                Tapped="NavTile_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="&#x2302;" Foreground="White" FontSize="20" FontFamily="Segoe UI Symbol"
+                                                           HorizontalAlignment="Center"/>
+                                                <TextBlock Text="HOME" Foreground="White" FontSize="11" FontFamily="Segoe UI"
+                                                           FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="0" Grid.Column="2" Tag="search"
+                                                Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                RenderTransformOrigin="0.5,0.5" Tapped="NavTile_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="&#x1F50D;" Foreground="White" FontSize="20" FontFamily="Segoe UI Symbol"
+                                                           HorizontalAlignment="Center"/>
+                                                <TextBlock Text="SEARCH" Foreground="#DDFFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                                           FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="0" Grid.Column="4" Tag="trending"
+                                                Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                RenderTransformOrigin="0.5,0.5" Tapped="NavTile_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="&#x25B2;" Foreground="White" FontSize="20" FontFamily="Segoe UI Symbol"
+                                                           HorizontalAlignment="Center"/>
+                                                <TextBlock Text="TRENDING" Foreground="#DDFFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                                           FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="0" Grid.Column="6" Tag="subs"
+                                                Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                RenderTransformOrigin="0.5,0.5" Tapped="NavTile_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="&#x1F4E2;" Foreground="White" FontSize="20" FontFamily="Segoe UI Symbol"
+                                                           HorizontalAlignment="Center"/>
+                                                <TextBlock Text="SUBS" Foreground="#DDFFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                                           FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Row 2 -->
+                                        <Border Grid.Row="2" Grid.Column="0" Tag="history"
+                                                Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                RenderTransformOrigin="0.5,0.5" Tapped="NavTile_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="&#x1F553;" Foreground="White" FontSize="20" FontFamily="Segoe UI Symbol"
+                                                           HorizontalAlignment="Center"/>
+                                                <TextBlock Text="HISTORY" Foreground="#DDFFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                                           FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="2" Grid.Column="2" Tag="signin"
+                                                Background="#FFE62117" RenderTransformOrigin="0.5,0.5"
+                                                Tapped="NavTile_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="&#x1F464;" Foreground="White" FontSize="20" FontFamily="Segoe UI Symbol"
+                                                           HorizontalAlignment="Center"/>
+                                                <TextBlock Text="SIGN IN" Foreground="White" FontSize="11" FontFamily="Segoe UI"
+                                                           FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="2" Grid.Column="4" Tag="activate"
+                                                Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                RenderTransformOrigin="0.5,0.5" Tapped="NavTile_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="&#x2328;" Foreground="White" FontSize="20" FontFamily="Segoe UI Symbol"
+                                                           HorizontalAlignment="Center"/>
+                                                <TextBlock Text="ACTIVATE" Foreground="#DDFFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                                           FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="2" Grid.Column="6" Tag="reload"
+                                                Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                RenderTransformOrigin="0.5,0.5" Tapped="NavTile_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="&#x21BB;" Foreground="White" FontSize="20" FontFamily="Segoe UI Symbol"
+                                                           HorizontalAlignment="Center"/>
+                                                <TextBlock Text="RELOAD" Foreground="#DDFFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                                           FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Type into the page: search box / sign-in fields. -->
+                                    <TextBlock Text="TYPE INTO PAGE" Foreground="#80FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                               FontWeight="Bold" Margin="0,14,0,4"/>
+                                    <TextBox x:Name="GoToInput" Height="48" FontSize="15" FontFamily="Segoe UI"
+                                             Foreground="White" Background="#141414" BorderBrush="#44FFFFFF"
+                                             KeyDown="GoToInput_KeyDown"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Border Background="#FFE62117" Width="110" Height="48" Margin="0,0,8,0"
+                                                RenderTransformOrigin="0.5,0.5" Tapped="TypeSend_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="SEND" Foreground="White" FontSize="12" FontFamily="Segoe UI"
+                                                       FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Border Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1" Width="70" Height="48" Margin="0,0,8,0"
+                                                RenderTransformOrigin="0.5,0.5" Tapped="TypeEnter_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="&#x23CE;" Foreground="White" FontSize="16" FontFamily="Segoe UI Symbol"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Border Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1" Width="70" Height="48"
+                                                RenderTransformOrigin="0.5,0.5" Tapped="TypeBksp_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="&#x232B;" Foreground="White" FontSize="16" FontFamily="Segoe UI Symbol"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="Tap a field on the page (remote OK or touch), type above, SEND types it in."
+                                               Foreground="#60FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                               TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </PivotItem>
+
+                        <!-- ================= SETTINGS ================= -->
+                        <PivotItem Header="settings">
+                            <ScrollViewer VerticalScrollBarVisibility="Hidden">
+                                <StackPanel Margin="12,8,12,0">
+
+                                    <CheckBox x:Name="BlockAdsToggle"
+                                              Checked="BlockAdsToggle_Toggled"
+                                              Unchecked="BlockAdsToggle_Toggled"
+                                              Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="Block ads" Foreground="White" FontSize="15" FontFamily="Segoe UI"/>
+                                            <TextBlock Text="Reloads the TV page when switched" Foreground="#80FFFFFF" FontSize="11" FontFamily="Segoe UI"/>
+                                        </StackPanel>
+                                    </CheckBox>
+
+                                    <CheckBox x:Name="KeepScreenOnToggle"
+                                              Checked="KeepScreenOnToggle_Toggled"
+                                              Unchecked="KeepScreenOnToggle_Toggled"
+                                              Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="Keep screen on" Foreground="White" FontSize="15" FontFamily="Segoe UI"/>
+                                            <TextBlock Text="Stops the phone locking during playback" Foreground="#80FFFFFF" FontSize="11" FontFamily="Segoe UI"/>
+                                        </StackPanel>
+                                    </CheckBox>
+
+                                    <Grid Margin="0,10,0,0" Height="48">
+                                        <TextBlock x:Name="AdsCountText" Foreground="White" FontSize="15" FontFamily="Segoe UI"
+                                                   HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                        <Border Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                Width="96" Height="48" HorizontalAlignment="Right"
+                                                RenderTransformOrigin="0.5,0.5" Tapped="AdsReset_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="RESET" Foreground="#DDFFFFFF" FontSize="12" FontFamily="Segoe UI"
+                                                       FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </Grid>
+
+                                    <Rectangle Height="1" Fill="#22FFFFFF" Margin="0,14,0,0"/>
+
+                                    <TextBlock Text="CONTENT SIZE" Foreground="#80FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                               FontWeight="Bold" Margin="0,12,0,4"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border x:Name="BoostS" Tag="1.0" Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                Width="72" Height="48" Margin="0,0,8,0" RenderTransformOrigin="0.5,0.5"
+                                                Tapped="Boost_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="S" Foreground="White" FontSize="15" FontFamily="Segoe UI"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Border x:Name="BoostM" Tag="1.15" Background="#FFE62117" BorderThickness="0"
+                                                Width="72" Height="48" Margin="0,0,8,0" RenderTransformOrigin="0.5,0.5"
+                                                Tapped="Boost_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="M" Foreground="White" FontSize="15" FontFamily="Segoe UI"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Border x:Name="BoostL" Tag="1.3" Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                Width="72" Height="48" RenderTransformOrigin="0.5,0.5"
+                                                Tapped="Boost_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="L" Foreground="White" FontSize="15" FontFamily="Segoe UI"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="Bigger content, bigger touch targets. Applied live; S/M/L set how large the TV page renders."
+                                               Foreground="#60FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                               TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                                    <TextBlock Text="TOUCH" Foreground="#80FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                               FontWeight="Bold" Margin="0,14,0,4"/>
+                                    <TextBlock Text="On the TV page: swipe &#x25C0;/&#x25B6;/&#x25B2;/&#x25BC; to move the selection like the D-pad, tap a card to open it, tap the video for play/pause. Swipe the panel's top strip down to close this sheet."
+                                               Foreground="#80FFFFFF" FontSize="12" FontFamily="Segoe UI"
+                                               TextWrapping="Wrap"/>
+
+                                    <TextBlock Text="PLAYBACK SPEED" Foreground="#80FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                               FontWeight="Bold" Margin="0,14,0,4"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border x:Name="Speed05" Tag="0.5" Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                Width="60" Height="48" Margin="0,0,6,0" RenderTransformOrigin="0.5,0.5"
+                                                Tapped="Speed_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="0.5x" Foreground="White" FontSize="12" FontFamily="Segoe UI"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Border x:Name="Speed10" Tag="1.0" Background="#FFE62117" BorderThickness="0"
+                                                Width="60" Height="48" Margin="0,0,6,0" RenderTransformOrigin="0.5,0.5"
+                                                Tapped="Speed_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="1x" Foreground="White" FontSize="12" FontFamily="Segoe UI"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Border x:Name="Speed125" Tag="1.25" Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                Width="60" Height="48" Margin="0,0,6,0" RenderTransformOrigin="0.5,0.5"
+                                                Tapped="Speed_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="1.25x" Foreground="White" FontSize="12" FontFamily="Segoe UI"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Border x:Name="Speed15" Tag="1.5" Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                Width="60" Height="48" Margin="0,0,6,0" RenderTransformOrigin="0.5,0.5"
+                                                Tapped="Speed_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="1.5x" Foreground="White" FontSize="12" FontFamily="Segoe UI"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Border x:Name="Speed20" Tag="2" Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                Width="60" Height="48" RenderTransformOrigin="0.5,0.5"
+                                                Tapped="Speed_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="2x" Foreground="White" FontSize="12" FontFamily="Segoe UI"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="Applies to the video on screen and to new videos. (The ad blocker's 16x ad speed-through overrides it while an ad is being skipped.)"
+                                               Foreground="#60FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                               TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                                    <Grid Margin="0,16,0,0" Height="48">
+                                        <TextBlock Text="Open this page in the phone browser" Foreground="White" FontSize="14" FontFamily="Segoe UI"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        <Border Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                Width="110" Height="48" HorizontalAlignment="Right"
+                                                RenderTransformOrigin="0.5,0.5" Tapped="OpenInBrowser_Tapped">
+                                            <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                                            <TextBlock Text="OPEN" Foreground="#DDFFFFFF" FontSize="12" FontFamily="Segoe UI"
+                                                       FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </Grid>
+
+                                    <Rectangle Height="1" Fill="#22FFFFFF" Margin="0,14,0,0"/>
+
+                                    <TextBlock Text="ABOUT" Foreground="#80FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                                               FontWeight="Bold" Margin="0,12,0,4"/>
+                                    <TextBlock Text="YouTube TV 1.3 — leanback wrapper for Windows Phone 8.1. Samsung Smart TV user-agent, IE11 Trident webview, ad blocker, live tile, touch gestures. Not affiliated with YouTube or Google."
+                                               Foreground="#80FFFFFF" FontSize="12" FontFamily="Segoe UI"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </PivotItem>
+                    </Pivot>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

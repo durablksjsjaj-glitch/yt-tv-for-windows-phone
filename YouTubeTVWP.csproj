@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="14.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{9A7C3E1D-4F5A-6B8C-9D0E-1F2A3B4C5D6E}</ProjectGuid>
+    <OutputType>AppContainerExe</OutputType>
+    <RootNamespace>YouTubeTVWP</RootNamespace>
+    <AssemblyName>YouTubeTVWP</AssemblyName>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <TargetPlatformVersion>8.1</TargetPlatformVersion>
+    <TargetPlatformIdentifier>WindowsPhoneApp</TargetPlatformIdentifier>
+    <MinimumVisualStudioVersion>12</MinimumVisualStudioVersion>
+    <FileAlignment>512</FileAlignment>
+    <!-- Windows Phone 8.1 WinRT (Store) C# app: the "Blank/Hub/Webview App" project flavor. -->
+    <ProjectTypeGuids>{76F1466A-8B6D-4E39-A767-685A06062A39};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE;NETFX_CORE;WINDOWS_PHONE_APP</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE;NETFX_CORE;WINDOWS_PHONE_APP</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|ARM'">
+    <DebugType>full</DebugType>
+    <PlatformTarget>ARM</PlatformTarget>
+    <OutputPath>bin\ARM\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE;NETFX_CORE;WINDOWS_PHONE_APP</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|ARM'">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <PlatformTarget>ARM</PlatformTarget>
+    <OutputPath>bin\ARM\Release\</OutputPath>
+    <DefineConstants>TRACE;NETFX_CORE;WINDOWS_PHONE_APP</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x86'">
+    <DebugType>full</DebugType>
+    <PlatformTarget>x86</PlatformTarget>
+    <OutputPath>bin\x86\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE;NETFX_CORE;WINDOWS_PHONE_APP</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x86'">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <PlatformTarget>x86</PlatformTarget>
+    <OutputPath>bin\x86\Release\</OutputPath>
+    <DefineConstants>TRACE;NETFX_CORE;WINDOWS_PHONE_APP</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- WinRT + .NET facade references (standard Blank App Windows Phone set). -->
+    <Reference Include="Windows" />
+    <Reference Include="System.Runtime" />
+    <Reference Include="System.Runtime.InteropServices.WindowsRuntime" />
+    <Reference Include="System.Threading.Tasks" />
+    <Reference Include="System.Text.RegularExpressions" />
+    <Reference Include="System.Collections" />
+    <Reference Include="System.IO" />
+    <Reference Include="System.ObjectModel" />
+    <Reference Include="System.Reflection" />
+    <Reference Include="System.Resources.ResourceManager" />
+    <Reference Include="System.Linq" />
+    <Reference Include="System.Linq.Expressions" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Net.Primitives" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="App.xaml.cs">
+      <DependentUpon>App.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="MainPage.xaml.cs">
+      <DependentUpon>MainPage.xaml</DependentUpon>
+    </Compile>
+    <!-- Ad-blocker: remote filter list auto-updater (inert until a filter
+         URL is configured — see FilterList.cs header / ADBLOCK.md). -->
+    <Compile Include="FilterList.cs" />
+    <!-- Touch-UI handlers for the nav tiles / type row / boost / toggles
+         live in MainPage.xaml.cs itself. (ExtraHandlers.cs from the parallel
+         variant is intentionally not compiled — its handlers conflict.) -->
+  </ItemGroup>
+  <ItemGroup>
+    <ApplicationDefinition Include="App.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </ApplicationDefinition>
+    <Page Include="MainPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+  </ItemGroup>
+  <ItemGroup>
+    <AppxManifest Include="package.appxmanifest">
+      <SubType>Designer</SubType>
+    </AppxManifest>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- .NET Native runtime directives (used by Release builds). -->
+    <None Include="Properties\Default.rd.xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets\**\*.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Injected page scripts: the adblocker. Read at runtime from the appx
+         (ms-appx:///Inject/...) and eval'd into the WebView on each load. -->
+    <!-- Injected page scripts: the adblocker (prelude+adblock+filters) and
+         the core page script (page.js: UA override, fit, live-tile scan,
+         __pressKey, touch gestures). Read at runtime from the appx
+         (ms-appx:///Inject/...) and eval'd into the WebView on each load. -->
+    <Content Include="Inject\prelude.js" />
+    <Content Include="Inject\adblock.js" />
+    <Content Include="Inject\filters.json" />
+    <Content Include="Inject\page.js" />
+  </ItemGroup>
+  <PropertyGroup Condition=" '$(VisualStudioVersion)' == '' or '$(VisualStudioVersion)' &lt; '12.0' ">
+    <VisualStudioVersion>12.0</VisualStudioVersion>
+  </PropertyGroup>
+
+  <!--
+    Locate the WinRT XAML C# MSBuild targets. VS 2013 + the Windows Phone
+    8.1 tools installs them under v12.0; VS 2015 under v14.0. Fall back to
+    v12.0 when the active VisualStudioVersion doesn't have them (the common
+    case when VS 2015 opens a project whose tooling was installed by VS 2013).
+  -->
+  <PropertyGroup>
+    <WinXamlTargetsDir Condition=" Exists('$(MSBuildExtensionsPath32)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets') ">$(MSBuildExtensionsPath32)\Microsoft\WindowsXaml\v$(VisualStudioVersion)</WinXamlTargetsDir>
+    <WinXamlTargetsDir Condition=" '$(WinXamlTargetsDir)' == '' And Exists('$(MSBuildExtensionsPath32)\Microsoft\WindowsXaml\v12.0\Microsoft.Windows.UI.Xaml.CSharp.targets') ">$(MSBuildExtensionsPath32)\Microsoft\WindowsXaml\v12.0</WinXamlTargetsDir>
+  </PropertyGroup>
+  <Import Project="$(WinXamlTargetsDir)\Microsoft.Windows.UI.Xaml.CSharp.targets" Condition=" '$(WinXamlTargetsDir)' != '' " />
+
+  <!--
+    If neither location has the targets, fail loudly with an actionable
+    message instead of a cryptic load-time dialog.
+  -->
+  <Target Name="DetectMissingXamlTargets" BeforeTargets="Build;Rebuild;Clean">
+    <Error Condition=" '$(WinXamlTargetsDir)' == '' "
+           Text="The WinRT XAML C# targets (Microsoft.Windows.UI.Xaml.CSharp.targets) were not found under v$(VisualStudioVersion) or v12.0. This Windows Phone 8.1 WinRT project requires Visual Studio 2013 or 2015 with the Windows Phone 8.1 SDK / Tools for Windows 8.1 installed — it cannot be built in VS 2017/2019/2022 (WP8.1 support was removed). Install the WP8.1 tools and reload." />
+  </Target>
+</Project>

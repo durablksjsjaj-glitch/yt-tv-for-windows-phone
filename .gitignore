@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Packages are published via GitHub Releases, not committed
+AppPackages/
+BundleArtifacts/
+*.appx
+*.appxsym
+*.appxupload
+*.pfx
+
+# Local test pages
+*.g.cs
+*.g.i.cs

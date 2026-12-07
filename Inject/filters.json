@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "updated": "2026-12-04",
+  "comment": "Ad filters for YouTubeTVWP. pruneKeys are deleted from every YouTube JSON response (ad slots/breaks in the player response); pruneItems drop any list entry whose object has that key (sponsored tiles/banners on home/search); blockUrls are ad/tracking requests refused in JS by wrapping XHR.open/send and fetch (WP8.1 WebView is IE11/Trident with no host-side request interception; relative URLs are resolved against the current origin before matching). Keep this list in step with uBlock Origin's YouTube filters; bump version when it changes.",
+  "pruneKeys": [
+    "adPlacements",
+    "adSlots",
+    "playerAds",
+    "adBreakHeartbeatParams"
+  ],
+  "pruneItems": [
+    "adSlotRenderer",
+    "adsControlFlowOpportunityReceivedCommand",
+    "promotedSparklesWebRenderer",
+    "promotedVideoRenderer",
+    "compactPromotedVideoRenderer",
+    "searchPyvRenderer",
+    "inFeedAdLayoutRenderer"
+  ],
+  "blockUrls": [
+    "*://*.doubleclick.net/*",
+    "*://*.googlesyndication.com/*",
+    "*://*.googleadservices.com/*",
+    "*://*.googletagservices.com/*",
+    "*://*.google-analytics.com/*",
+    "*://imasdk.googleapis.com/*",
+    "*://*.2mdn.net/*",
+    "*://www.youtube.com/pagead/*",
+    "*://www.youtube.com/api/stats/ads*",
+    "*://www.youtube.com/api/stats/*el=adunit*",
+    "*://www.youtube.com/ptracking*",
+    "*://www.youtube.com/pcs/activeview*",
+    "*://www.youtube.com/get_midroll_*"
+  ]
+}

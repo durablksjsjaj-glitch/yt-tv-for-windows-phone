@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Directives xmlns="http://schemas.microsoft.com/netfx/2013/01/metadata">
+  <Application>
+    <!-- Make all of this assembly's metadata available for reflection.
+         Needed by Frame.Navigate(typeof(MainPage)) under .NET Native
+         (Release builds on Windows Phone 8.1). -->
+    <Assembly Name="YouTubeTVWP" Dynamic="Required All" />
+  </Application>
+</Directives>
